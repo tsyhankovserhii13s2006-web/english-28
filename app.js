@@ -1,0 +1,139 @@
+'use strict';
+const $=s=>document.querySelector(s),main=$('#main'),KEY='english28';
+const GAP=[1,3,7,16,35];
+const LONG='hsUkTQ1YTOQ';
+let S={done:0,last:'',days:{},c:{},vid:0};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const iso=(add=0)=>{const d=new Date();d.setDate(d.getDate()+add);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const plural=(n,a,b,c)=>n%10==1&&n%100!=11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c;
+const P={};DAYS.forEach(d=>d.p.forEach((p,i)=>P[d.n+'.'+i]=p));
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function el(t,p,...k){const e=document.createElement(t);for(const a in p||{}){if(a=='on')e.onclick=p.on;else if(a=='cls')e.className=p.cls;else e.setAttribute(a,p[a])}k.flat().forEach(x=>x!=null&&e.append(x));return e}
+const btn=(t,on,cls='')=>el('button',{cls:'btn '+cls,on,type:'button'},t);
+
+/* speech */
+let voice=null,late=false;const synth=window.speechSynthesis;
+function pick(){if(!synth)return;const v=synth.getVoices().filter(v=>/^en[-_]/i.test(v.lang));voice=v.find(v=>/en[-_]US/i.test(v.lang)&&/google|natural/i.test(v.name))||v.find(v=>/en[-_]US/i.test(v.lang))||v[0]||null}
+pick();if(synth)synth.onvoiceschanged=pick;
+let token=0;
+function say(t,rate=.9){return new Promise(r=>{if(!synth)return r();const my=++token;synth.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';if(voice)u.voice=voice;u.rate=rate;u.onend=u.onerror=()=>r(my==token);synth.speak(u)})}
+const hush=()=>{token++;synth&&synth.cancel()};
+const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+const NUM={'1':'one','2':'two','3':'three','5':'five','6':'six','7':'seven','10':'ten','500':'five hundred','1000':'one thousand','6:00':'six','7:00':'seven','7:30':'half past seven'};
+const EXP={"don't":'do not',"can't":'can not',"cannot":'can not',"didn't":'did not',"i'm":'i am',"it's":'it is',"what's":'what is',"where's":'where is',"he's":'he is',"she's":'she is',"we're":'we are',"you're":'you are',"i'd":'i would',"i'll":'i will',"that's":'that is',"wifi":'wi fi',"okay":'ok'};
+const norm=t=>t.toLowerCase().replace(/’/g,"'").split(/\s+/).map(w=>{w=w.replace(/^[^\w']+|[^\w']+$/g,'');return NUM[w]||EXP[w]||w}).join(' ').replace(/[^a-z' ]/g,' ').split(/\s+/).filter(Boolean);
+function match(a,b){a=norm(a);const h=norm(b);let n=0;a.forEach(w=>{const i=h.indexOf(w);if(i>=0){n++;h.splice(i,1)}});return n/a.length}
+function mic(text,out){if(!Rec)return null;const b=btn('Проверить меня',()=>{hush();const r=new Rec();r.lang='en-US';r.maxAlternatives=5;let got=false;out.className='heard';out.textContent='Говори...';
+ r.onresult=e=>{got=true;const alts=[...e.results[0]].map(x=>x.transcript);const best=alts.map(t=>[match(text,t),t]).sort((x,y)=>y[0]-x[0])[0];const ok=best[0]>=.75;out.className='heard '+(ok?'good':'bad');out.textContent=ok?'Понятно! Слышу: '+best[1]:'Слышу: '+best[1]+'. Послушай и попробуй ещё.'};
+ r.onerror=e=>{got=true;out.className='heard';out.textContent=e.error=='not-allowed'?'Нет доступа к микрофону. Можно просто говорить вслух.':'Не расслышал. Попробуй ещё или иди дальше.'};
+ r.onend=()=>{if(!got)out.textContent='Не расслышал. Попробуй ещё или иди дальше.'};try{r.start()}catch(e){out.textContent='Микрофон занят. Попробуй ещё раз.'}},'alt');return b}
+
+/* film */
+function film(fresh){const f=$('#film');f.replaceChildren(...DAYS.map(d=>{const done=d.n<=S.done,cur=d.n==S.done+1;const b=el('button',{cls:'fr'+(done?' done':'')+(cur?' cur':'')+(fresh==d.n?' new':''),type:'button','aria-label':`День ${d.n}: ${d.r}${done?', пройден':''}`,on:()=>{view='today';start(d.n)}},el('b',{},d.n),el('span',{},d.t));b.disabled=!done&&!cur;return b}));
+ const c=f.querySelector('.cur')||f.lastChild;f.scrollLeft=Math.max(0,c.offsetLeft-f.clientWidth/2+46)}
+
+let view='today';
+const VIEWS={today:home,words,why,plan};
+function go(v){hush();view=v;document.querySelectorAll('#tabs button').forEach(b=>b.dataset.v==v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));VIEWS[v]();scrollTo(0,0)}
+$('#tabs').onclick=e=>e.target.dataset.v&&go(e.target.dataset.v);
+const due=()=>Object.keys(S.c).filter(k=>P[k]&&S.c[k].d<=iso()).sort((a,b)=>S.c[a].d<S.c[b].d?-1:1);
+
+function home(){
+ const n=S.done+1,d=DAYS[n-1],today=S.last==iso(),act=Object.keys(S.days).length,r=due().length;
+ const items=d?plan4(d):null;
+ const out=[el('h1',{},today?'Кадр снят. На сегодня всё.':d?`День ${n}. ${d.r}`:'28 кадров сняты')];
+ out.push(el('p',{cls:'lead'},today?'Можно закрыть планшет. Хочется ещё? Следующий день открыт, но спешить не нужно: сон закрепляет новое.':d?'Около 25 минут. Можно делать частями: утром фразы, вечером видео.':'Теперь каждый день повтор, 10 минут видео и рассказ вслух. Новые уроки можно добавить.'));
+ if(!voice&&late)out.push(el('p',{cls:'warn',id:'nov'},'Не вижу английского голоса. На планшете открой Настройки, найди «Синтез речи», выбери Google и загрузи английский (США).'));
+ const row=el('div',{cls:'row'});
+ if(d)row.append(btn(today?'Открыть следующий день':act?'Начать день '+n:'Начать первый день',()=>start(n),today?'alt':'red'));
+ else row.append(btn('Начать занятие',()=>free(),'red'));
+ if(r||S.done)row.append(btn('Нет сил: 5 минут',()=>small(),'alt'));
+ out.push(row);
+ if(items)out.push(el('ol',{cls:'steps'},items.map(s=>el('li',{},el('b',{},s.t),el('i',{},s.m+' мин'),el('small',{},s.w)))));
+ if(act)out.push(el('p',{cls:'lead'},`Ты занимался ${act} ${plural(act,'день','дня','дней')}. Фраз в работе: ${Object.keys(S.c).length}. На повтор сегодня: ${r}.`));
+ main.replaceChildren(...out)}
+
+const W={rev:'Достать фразу из памяти самому сильнее, чем перечитать. Забыл? Это нормально, она просто вернётся раньше.',
+ neu:'Учим готовую фразу, а не отдельное слово: её сразу можно сказать. Повторяй вслух ритм и мелодию голоса.',
+ sto:'Сначала только слушай: ухо должно привыкнуть до того, как глаза помогут. Потом открой текст.',
+ bui:'Собираешь фразу сам, и порядок слов запоминается без таблиц.',
+ vid:'Живая речь с картинкой. Лови общий смысл, слова не выписывай. Понимать половину уже хорошо.',
+ tal:'Говорить надо с первого дня, пусть с ошибками. Никто не слушает и не ставит оценок.'};
+function plan4(d){const a=[];if(due().length)a.push({k:'rev',t:'Вспомнить',m:4,w:W.rev});if(d.p.length)a.push({k:'neu',t:'Шесть новых фраз',m:5,w:W.neu});a.push({k:'sto',t:'Короткая история',m:3,w:W.sto});a.push({k:'bui',t:'Собрать фразы',m:2,w:W.bui});a.push({k:'vid',t:'Видео',m:10,w:W.vid});a.push({k:'tal',t:'Сказать своё',m:3,w:W.tal});return a}
+
+let run=null;
+function start(n){const d=DAYS[n-1];go0();run={d,steps:plan4(d),i:0,end:()=>finish(n)};step()}
+function small(){const d=DAYS[Math.max(0,S.done-1)];go0();const a=[];if(due().length)a.push({k:'rev',t:'Вспомнить',w:W.rev});a.push({k:'sto',t:'История',w:'Знакомая история без напряжения. Пять минут сегодня важнее часа когда-нибудь: так держится привычка.'});run={d,steps:a,i:0,end:()=>finish(0)};step()}
+function free(){const d=DAYS[Math.random()*DAYS.length|0];go0();const a=[];if(due().length)a.push({k:'rev',t:'Вспомнить',w:W.rev});a.push({k:'vid',t:'Видео',w:W.vid,v:[LONG,S.vid*600%14000]},{k:'bui',t:'Собрать фразы',w:W.bui},{k:'tal',t:'Сказать своё',w:W.tal});run={d,steps:a,i:0,end:()=>{S.vid++;finish(0)}};step()}
+function go0(){hush();view='today';document.querySelectorAll('#tabs button').forEach(b=>b.dataset.v=='today'?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))}
+function step(){hush();scrollTo(0,0);const s=run.steps[run.i];if(!s)return run.end();
+ const body=el('div');main.replaceChildren(el('div',{cls:'bar',role:'img','aria-label':`Шаг ${run.i+1} из ${run.steps.length}`},run.steps.map((_,i)=>el('i',{cls:i<=run.i?'on':''}))),el('h2',{},s.t),el('p',{cls:'why'},el('b',{},'Зачем: '),s.w),body);
+ ({rev,neu,sto,bui,vid,tal})[s.k](body,run.d,s)}
+const next=()=>{run.i++;step()};
+function finish(n){S.days[iso()]=1;const fresh=n>S.done;if(fresh){S.done=n;S.last=iso()}save();film(fresh?n:0);hush();
+ const c=Object.keys(S.c).length;main.replaceChildren(el('h1',{},fresh?`Кадр ${n} снят`:'Занятие засчитано'),el('p',{cls:'lead'},fresh?`${n} из 28. В работе ${c} ${plural(c,'фраза','фразы','фраз')}. Завтра начнём с того, что вспомним сегодняшние.`:'Привычка держится. Завтра можно вернуться к обычному дню.'),el('div',{cls:'row'},btn('На главную',()=>go('today'))));scrollTo(0,0)}
+
+function phrase(p,hide){const c=el('div',{cls:'card'},el('div',{cls:'pic','aria-hidden':'true'},p[3]));const en=el('p',{cls:'en',lang:'en'},p[0]),ru=el('p',{cls:'ru'},p[1]),de=p[2]?el('p',{cls:'de',lang:'de'},'как в немецком: '+p[2]):null;c.append(en,ru);if(de)c.append(de);if(hide){en.hidden=true;if(de)de.hidden=true}return{c,en,de}}
+function neu(b,d){let i=0;const g=el('p',{cls:'why'},el('b',{},'Заметь: '),d.g);const box=el('div');b.append(g,box);
+ const show=()=>{const p=d.p[i],{c}=phrase(p),h=el('p',{cls:'heard','aria-live':'polite'});const m=mic(p[0],h);c.append(el('div',{cls:'row'},btn('Послушать',()=>say(p[0]),'alt'),btn('Медленно',()=>say(p[0],.55),'alt'),m),h);
+  g.hidden=i>0;box.replaceChildren(c,el('div',{cls:'row'},btn(i<d.p.length-1?`Дальше (${i+1} из ${d.p.length})`:'К следующему шагу',()=>{const k=d.n+'.'+i;if(!S.c[k])S.c[k]={b:0,d:iso(1)};save();i++;i<d.p.length?show():next()},'red')));say(p[0])};show()}
+function rev(b){let q=due().slice(0,18);const total=q.length;let ok=0;const seen={};const box=el('div');b.append(box);
+ const show=()=>{if(!q.length)return next();const k=q[0],p=P[k],{c,en,de}=phrase(p,true),h=el('p',{cls:'heard','aria-live':'polite'}),row=el('div',{cls:'row'});
+  const open=()=>{en.hidden=false;if(de)de.hidden=false;say(p[0]);row.replaceChildren(btn('Не вспомнил',()=>grade(false),'alt'),btn('Вспомнил',()=>grade(true),'red'))};
+  const grade=y=>{q.shift();const c=S.c[k];if(y){if(!seen[k])c.b=Math.min(c.b+1,GAP.length-1);c.d=iso(seen[k]?1:GAP[c.b]);ok++}else{seen[k]=1;c.b=0;c.d=iso(1);q.push(k)}save();show()};
+  row.append(btn('Показать ответ',open,'red'));const m=mic(p[0],h);if(m)row.append(m);c.append(h);
+  box.replaceChildren(el('p',{cls:'lead'},`Скажи по-английски вслух. Осталось: ${q.length}`),c,row)};if(!total)return next();show()}
+function sto(b,d){let shown=false;const list=el('ul',{cls:'story'}),q=el('div'),bs=[];
+ d.s.forEach(s=>{const t=el('small',{hidden:''},s[1]);const x=el('button',{type:'button',lang:'en',on:async()=>{t.hidden=!t.hidden;mark(x);await say(s[0],.85);x.classList.remove('play')}},s[0],t);bs.push(x);list.append(el('li',{},x))});list.hidden=true;
+ const mark=x=>{bs.forEach(y=>y.classList.remove('play'));x.classList.add('play')};
+ const all=async()=>{for(let i=0;i<d.s.length;i++){mark(bs[i]);const cont=await say(d.s[i][0],.85);if(!cont)return;await new Promise(r=>setTimeout(r,350))}bs.forEach(y=>y.classList.remove('play'))};
+ const t=btn('Показать текст',()=>{list.hidden=false;t.remove();hint.textContent='Нажми на строку: услышишь её и увидишь перевод.'},'alt');const hint=el('p',{cls:'lead'},'Послушай два раза и попробуй угадать, о чём речь.');
+ b.append(hint,el('div',{cls:'row'},btn('Слушать историю',all,'red'),t),list,q);
+ const o=el('div',{cls:'opts'});shuffle(d.q[1].map((x,i)=>[x,i])).forEach(([x,i])=>{const z=el('button',{type:'button',on:()=>{const y=i==d.q[2];z.className=y?'y':'n';if(y)more.hidden=false}},x);o.append(z)});
+ const more=el('div',{cls:'row'},btn('К следующему шагу',next,'red'));more.hidden=true;q.append(el('section',{},el('h3',{},d.q[0]),o,more))}
+function bui(b,d){const pool=(d.p.length?d.p:Object.keys(S.c).map(k=>P[k])).filter(p=>p[0].split(' ').length>2);const use=shuffle(pool.length?pool:DAYS[0].p.filter(p=>p[0].split(' ').length>2)).slice(0,3);let i=0;const box=el('div');b.append(box);
+ const show=()=>{const p=use[i],ws=p[0].split(' '),h=el('p',{cls:'heard','aria-live':'polite'}),out=el('div',{cls:'chips out'}),inn=el('div',{cls:'chips'}),nx=el('div',{cls:'row'});let mix=shuffle(ws);if(mix.join()==ws.join())mix.reverse();
+  mix.forEach(w=>{const c=el('button',{type:'button',lang:'en',on:()=>{(c.parentNode==inn?out:inn).append(c);h.textContent='';if(!inn.children.length){const y=[...out.children].map(x=>x.textContent).join(' ')==p[0];h.className='heard '+(y?'good':'bad');h.textContent=y?'Верно! Скажи вслух.':'Почти. Нажми на слово, чтобы вернуть его.';if(y){say(p[0]);[...out.children].forEach(x=>x.disabled=true);nx.replaceChildren(btn(i<use.length-1?'Следующая':'К следующему шагу',()=>{i++;i<use.length?show():next()},'red'))}}}},w);inn.append(c)});
+  nx.append(btn('Пропустить',()=>{i++;i<use.length?show():next()},'alt'));box.replaceChildren(el('div',{cls:'card'},el('p',{cls:'ru'},p[1]),out,inn,h),nx)};show()}
+function vid(b,d,s){const[id,t]=s.v||d.v;const m=Math.floor(t/60),from=t?`с ${m}:${String(t%60).padStart(2,'0')}`:'с начала';
+ const f=el('div',{cls:'vid'},btn('Включить видео',()=>f.replaceWith(el('iframe',{cls:'vid',title:'Видео на простом английском',src:`https://www.youtube-nocookie.com/embed/${id}?start=${t}&rel=0&playsinline=1&autoplay=1`,allow:'autoplay; encrypted-media; picture-in-picture; fullscreen',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin'})),'red'));
+ b.append(f,el('p',{cls:'lead'},`Смотри около 10 минут, ${from}. Без русских субтитров; английские можно включить.`),el('div',{cls:'row'},btn('Посмотрел',next,'red'),el('a',{cls:'btn alt',style:'text-decoration:none;text-align:center',target:'_blank',rel:'noopener',href:`https://www.youtube.com/watch?v=${id}&t=${t}s`},'Открыть в YouTube')))}
+function tal(b,d){const c=el('div',{cls:'card'},el('p',{cls:'ru'},d.k[0]),el('p',{cls:'tmpl',lang:'en'},d.k[1]));
+ b.append(c,el('p',{cls:'lead'},'Скажи вслух два раза. Второй раз быстрее. Не хватает слова? Скажи проще или вставь немецкое.'),el('div',{cls:'row'},btn('Сказал',next,'red')))}
+
+function words(){const ks=Object.keys(S.c).filter(k=>P[k]);const out=[el('h1',{},'Мои фразы')];
+ if(!ks.length)out.push(el('p',{cls:'lead'},'Здесь появятся фразы после первого дня.'));
+ else{out.push(el('p',{cls:'lead'},'Нажми, чтобы услышать. Справа видно, когда фраза вернётся на повтор.'),el('div',{cls:'list'},ks.sort((a,b)=>b-a||0).map(k=>{const p=P[k],n=Math.round((new Date(S.c[k].d)-new Date(iso()))/864e5);return el('button',{type:'button',on:()=>say(p[0])},el('span',{'aria-hidden':'true'},p[3]),el('div',{lang:'en'},el('b',{},p[0]),el('small',{lang:'ru'},p[1])),el('em',{},n<=0?'сегодня':'через '+n+' '+plural(n,'день','дня','дней')))})))}
+ main.replaceChildren(...out)}
+function why(){main.innerHTML=WHY}
+function plan(){main.innerHTML=PLAN;const r=btn('Стереть прогресс и начать заново',()=>{if(confirm('Стереть все пройденные дни и фразы? Вернуть их будет нельзя.')){S={done:0,last:'',days:{},c:{},vid:0};save();film();go('today')}},'alt');main.append(el('div',{cls:'row'},r))}
+
+const A=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+const WHY=`<h1>Почему это работает</h1><p class="lead">Методики сравнены по исследованиям. В занятие попало то, у чего есть подтверждение, остальное выброшено.</p>
+<div class="tw"><table><tr><th>Практика</th><th>Как работает</th><th>Что известно</th><th>В программе</th></tr>
+<tr><td>Повторы с промежутками (Anki)</td><td>Вспоминаешь через 1, 3, 7, 16 дней</td><td>${A('https://link.springer.com/10.1007/s10648-020-09572-8','Сильный эффект')} против повторов подряд</td><td>Да, каждый день</td></tr>
+<tr><td>Понятная речь (Dreaming Spanish, Крашен)</td><td>Много слушаешь то, что почти понятно</td><td>Основа, но одного слушания мало: за раз запоминается ${A('https://www.cambridge.org/core/product/E38E3468FD2090B1FA3051051DE8E70C','9–18 % новых слов')}</td><td>Да, 10 минут и история</td></tr>
+<tr><td>Разговор</td><td>Говоришь и сразу получаешь ответ</td><td>${A('https://www.cambridge.org/core/product/78A156EE200F744F5978F99BFB073DBE','Средний или большой эффект')} по разным обзорам</td><td>Да, с первого дня; живой человек со 2-го месяца</td></tr>
+<tr><td>Видео с английскими субтитрами</td><td>Слышишь и видишь слово вместе</td><td>${A('https://doi.org/10.1016/j.system.2013.07.013','Помогают')} пониманию и словам</td><td>Да, по желанию</td></tr>
+<tr><td>Готовые фразы</td><td>Учишь кусок речи целиком</td><td>${A('https://revistas.uvigo.es/index.php/vial/article/download/3759/3227','Речь звучит увереннее')}, но исследований меньше</td><td>Да, вместо списков слов</td></tr>
+<tr><td>Повтор за диктором</td><td>Говоришь сразу вслед за голосом</td><td>${A('https://ora.ox.ac.uk/objects/uuid:3104cae1-3a6b-400a-b173-de44384238d2','Помогает ритму и беглости')}, про отдельные звуки неясно</td><td>Да, на новых фразах</td></tr>
+<tr><td>Грамматика</td><td>Кто-то объясняет правило</td><td>Объяснять ${A('https://www.degruyterbrill.com/document/doi/10.1075/sibil.48.18goo/html','полезнее, чем молчать')}. По Нейшну, вся работа над формой не больше ${A('https://doi.org/10.2167/illt039.0','четверти времени')}</td><td>Одна подсказка в день</td></tr>
+<tr><td>Лёгкие книги</td><td>Читаешь много и просто</td><td>Эффект ${A('https://www.frontiersin.org/articles/10.3389/fpsyg.2020.00617/pdf','есть, но скромнее')}, чем обещают</td><td>С 3-го месяца</td></tr>
+<tr><td>Разговор с ИИ</td><td>Собеседник, которого не стыдно</td><td>${A('https://www.cambridge.org/core/product/31847710516602398819C5E594038E7B','Средний эффект')} у диалоговых программ</td><td>Со 2-го месяца</td></tr>
+<tr><td>Duolingo</td><td>Короткие игровые задания</td><td>${A('https://scholarspace.manoa.hawaii.edu/items/140c6a0c-0035-4c87-b678-a0d74dd53de3','Прогресс есть')}, но исследования в основном связаны с самой компанией</td><td>Только как добавка</td></tr>
+<tr><td>Pimsleur, Michel Thomas, Петров</td><td>Аудио- или видеокурс, сразу говоришь</td><td>Независимых сравнений не нашлось, идея разумная</td><td>Идея взята, курс не нужен</td></tr>
+<tr><td>Ассоциации к словам</td><td>Смешная картинка к слову</td><td>${A('https://link.springer.com/10.3758/s13421-019-00936-2','Результаты смешанные')}, уходит время</td><td>Только для упрямых слов</td></tr>
+<tr><td>Стили обучения, язык во сне</td><td>«Ты визуал», «слушай ночью»</td><td>Подгонка под стиль ${A('https://pubmed.ncbi.nlm.nih.gov/26162104/','не подтверждена')}. Сон закрепляет выученное, но не учит новому</td><td>Нет</td></tr></table></div>
+<section><h2>Почему школа могла отбить желание</h2><p>${A('https://www.cambridge.org/core/journals/studies-in-second-language-acquisition/article/relationship-between-boredom-and-second-language-achievement-a-multilevel-metaanalysis/8DBF552BDE74CC6BF1DF9ED4BB68895D','Скука связана со слабым результатом')}, а ${A('https://bibliotekanauki.pl/articles/2143606.pdf','удовольствие с хорошим')}. Поэтому здесь нет оценок, контрольных и таблиц. Ошибка только возвращает фразу на повтор.</p><p>А2 по немецкому это не ноль. В программе 60 с лишним фраз с немецкой опорой.</p></section>`;
+const PLAN=`<h1>План</h1><p class="lead">Готовые уроки рассчитаны на первые четыре недели. Дальше тот же ритм, но больше живого языка.</p>
+<section><h2>Недели 1–4: завести мотор</h2><p>По 25 минут в день на этом сайте. Итог: 144 фразы, простой рассказ о себе, кафе, дорога, съёмка, хоккей.</p></section>
+<section><h2>Недели 5–8: разговор</h2><ul><li>Каждый день повтор и 10–15 минут видео.</li><li>Три раза в неделю 10 минут голосом с ИИ. Попроси: «Говори со мной на уровне A1, короткими фразами, поправляй одну ошибку за раз».</li><li>Раз в неделю 30 минут с живым человеком.</li></ul></section>
+<section><h2>Недели 9–12: свои темы</h2><ul><li>Простые книги с аудио, уровень A1–A2.</li><li>Видео про фото и хоккей на простом английском.</li><li>Раз в неделю рассказ на диктофон, одна минута.</li></ul></section>
+<section><h2>Чего ждать честно</h2><p>Кембридж называет примерно ${A('https://support.cambridgeenglish.org/hc/en-gb/articles/202838506-Guided-learning-hours','90–100 часов до A1 и 180–200 до A2')}. При 25 минутах в день это около 8 месяцев до A1. При часе в день примерно 3–4 месяца до A1 и полгода до A2. Немецкий может ускорить, но точно обещать нельзя.</p></section>
+<section><h2>Три правила</h2><ol><li>Занимайся в одно и то же время. Привычке обычно нужно ${A('https://pubmed.ncbi.nlm.nih.gov/39685110/','около двух месяцев')}, а не 21 день.</li><li>В плохой день нажми «Нет сил: 5 минут». Пропустил? Просто продолжай, ничего не сгорает.</li><li>Скучное видео выключай и бери другое.</li></ol></section>
+<section><h2>О сайте</h2><p>Прогресс хранится только на этом устройстве. Уроки открываются и без интернета, видео и проверка голоса работают только с ним. При проверке голос обрабатывает сервис распознавания речи браузера. Уроки составил Claude, видео принадлежат их авторам на YouTube.</p></section>`;
+
+film();go('today');
+if(synth)setTimeout(()=>{pick();late=true;if(!voice&&view=='today'&&!run)home()},2500);
+if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js');
