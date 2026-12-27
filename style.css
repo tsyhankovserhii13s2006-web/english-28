@@ -57,3 +57,7 @@ section{margin-top:44px}section>p,section li{max-width:40em;margin-top:10px}sect
 .lbl{display:block;font-weight:600;margin-top:30px}input[type=text],textarea{width:100%;max-width:40em;min-height:56px;margin-top:8px;padding:12px 16px;font:inherit;border:2px solid var(--ink);border-radius:6px;background:var(--paper);color:var(--ink)}
 @media(max-width:700px){.tabs{flex-wrap:wrap;gap:0;padding:8px 8px 0}.tabs button{padding:0 12px;min-height:44px;font-size:16px}}
 .own{max-width:40em}.mine li{margin-top:8px}.mine button{color:#a8210f;text-decoration:underline;min-height:44px;padding:0 8px}
+.timer{display:grid;grid-template-columns:auto 1fr auto;gap:8px 20px;align-items:center;background:var(--paper);border-radius:8px;padding:14px 20px;margin-top:14px}.timer>b{font:800 52px/1 var(--d);font-variant-numeric:tabular-nums;min-width:2.1em}.timer p{font-size:17px}.timer .btn{min-height:48px;padding:8px 20px;width:auto}
+.tb{height:8px;border-radius:4px;background:var(--line);margin-top:8px;overflow:hidden}.tb i{display:block;height:100%;background:var(--red)}.timer.over{background:var(--ok);color:#fff}.timer.over p{font-weight:600;font-size:20px}.timer.over .tb{display:none}
+@media(max-width:560px){.timer{grid-template-columns:auto 1fr;padding:14px 16px}.timer .btn{justify-self:end}.tl{grid-column:1/-1;grid-row:2}}
+.timer{position:sticky;top:8px;z-index:2;box-shadow:0 2px 10px #17191b2e}@media(max-height:900px) and (min-width:700px){.timer{padding:8px 18px;margin-top:10px}.timer>b{font-size:42px}.timer+.vid{width:min(100%,68vh);margin-top:12px}}
